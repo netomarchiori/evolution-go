@@ -44,7 +44,7 @@ Evolution Go is one of the messaging engines maintained by Evolution Foundation.
 - **RESTful API** — clean, well-documented REST endpoints with Swagger
 - **Real-time events** — WebSocket, Webhook, AMQP/RabbitMQ and NATS support
 - **Media support** — images, videos, audio, documents with MinIO/S3 storage
-- **Message storage** — optional PostgreSQL persistence
+- **Message storage** — optional message history persistence
 - **QR code pairing** — built-in QR code generation for device linking
 - **License management** — built-in licensing with registration, activation, and heartbeat
 - **Docker ready** — production-ready Docker configuration
@@ -90,9 +90,8 @@ CLIENT_NAME=evolution
 # Security
 GLOBAL_API_KEY=your-secure-api-key-here
 
-# Database
-POSTGRES_AUTH_DB=postgresql://postgres:password@localhost:5432/evogo_auth?sslmode=disable
-POSTGRES_USERS_DB=postgresql://postgres:password@localhost:5432/evogo_users?sslmode=disable
+# Database (SQLite — no external server needed)
+# DATABASE_PATH=./dbdata
 DATABASE_SAVE_MESSAGES=false
 
 # Logging
@@ -114,7 +113,8 @@ LOGTYPE=console
 | `SERVER_PORT` | Server port | `8080` |
 | `CLIENT_NAME` | Client identifier | `evolution` |
 | `GLOBAL_API_KEY` | API authentication key | **Required** |
-| `DATABASE_SAVE_MESSAGES` | Enable message storage | `false` |
+| `DATABASE_PATH` | Directory for the SQLite files | `./dbdata` |
+| `DATABASE_SAVE_MESSAGES` | Persist message history | `false` |
 | `WADEBUG` | WhatsApp debug level | `INFO` |
 
 ---
@@ -184,7 +184,7 @@ evolution-go/
 | Language | Go 1.24+ |
 | HTTP framework | Gin |
 | WhatsApp | [whatsmeow](https://github.com/tulir/whatsmeow) |
-| Database | PostgreSQL |
+| Database | SQLite (embedded) |
 | ORM | GORM |
 | Message queue | RabbitMQ, NATS |
 | Object storage | MinIO/S3 |

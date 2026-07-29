@@ -130,23 +130,23 @@ curl -H "apikey: SUA-CHAVE-API" http://localhost:4000/endpoint
 }
 ```
 
-**Causa**: Falha ao conectar com PostgreSQL.
+**Causa**: Falha ao abrir o banco SQLite.
 
 **Diagnóstico**:
 ```bash
-# Verificar status do PostgreSQL
-docker-compose ps postgres
+# O diretorio do banco existe e e gravavel?
+docker-compose exec evolution-go ls -la /app/dbdata
 
 # Verificar logs
-docker-compose logs postgres
+docker-compose logs evolution-go
 
 # Testar conectividade
-docker-compose exec evolution-go nc -zv postgres 5432
+sqlite3 ./dbdata/app.db ".tables"
 ```
 
 **Resolução**:
-- Verificar variáveis `POSTGRES_AUTH_DB` e `POSTGRES_USERS_DB`
-- Confirmar que PostgreSQL está rodando
+- Verificar a variavel `DATABASE_PATH`
+- Confirmar que o volume do `dbdata` esta montado e gravavel
 - Validar credenciais de acesso
 
 ### 500 Queue Connection Error

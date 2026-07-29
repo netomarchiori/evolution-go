@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"flag"
 	"fmt"
 	"log"
@@ -18,8 +17,9 @@ import (
 	"github.com/gomessguii/logger"
 	"github.com/joho/godotenv"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store/sqlstore"
+	waLog "go.mau.fi/whatsmeow/util/log"
 	"gorm.io/gorm"
-	_ "modernc.org/sqlite"
 
 	call_handler "github.com/evolution-foundation/evolution-go/pkg/call/handler"
 	call_service "github.com/evolution-foundation/evolution-go/pkg/call/service"
@@ -54,6 +54,8 @@ import (
 	newsletter_service "github.com/evolution-foundation/evolution-go/pkg/newsletter/service"
 	passkey_handler "github.com/evolution-foundation/evolution-go/pkg/passkey/handler"
 	poll_handler "github.com/evolution-foundation/evolution-go/pkg/poll/handler"
+	poll_model "github.com/evolution-foundation/evolution-go/pkg/poll/model"
+	poll_service "github.com/evolution-foundation/evolution-go/pkg/poll/service"
 	routes "github.com/evolution-foundation/evolution-go/pkg/routes"
 	send_handler "github.com/evolution-foundation/evolution-go/pkg/sendMessage/handler"
 	send_service "github.com/evolution-foundation/evolution-go/pkg/sendMessage/service"
@@ -82,7 +84,7 @@ func init() {
 	}
 }
 
-func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.Config, conn *amqp.Connection, exPath string, runtimeCtx *core.RuntimeContext) *gin.Engine {
+func setupRouter(db *gorm.DB, container *sqlstore.Container, config *config.Config, conn *amqp.Connection, runtimeCtx *core.RuntimeContext) *gin.Engine {
 	killChannel := make(map[string](chan bool))
 	clientPointer := make(map[string]*whatsmeow.Client)
 
@@ -164,17 +166,16 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 
 	whatsmeowService := whatsmeow_service.NewWhatsmeowService(
 		instanceRepository,
-		authDB,
+		container,
 		message_repository.NewMessageRepository(db),
 		labelRepository,
+		poll_service.NewPollService(db, loggerWrapper),
 		config,
 		killChannel,
 		clientPointer,
 		rabbitmqProducer,
 		webhookProducer,
 		websocketProducer,
-		sqliteDB,
-		exPath,
 		mediaStorage,
 		natsProducer,
 		loggerWrapper,
@@ -262,68 +263,37 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 }
 
 func migrate(db *gorm.DB) {
-	err := db.AutoMigrate(&instance_model.Instance{}, &message_model.Message{}, &label_model.Label{})
+	err := db.AutoMigrate(
+		&instance_model.Instance{},
+		&message_model.Message{},
+		&label_model.Label{},
+		&poll_model.PollVote{},
+	)
 
 	if err != nil {
 		log.Fatal(err)
 	}
 }
 
-func initAuthDB(config *config.Config) (*sql.DB, string, error) {
-	if config.PostgresAuthDB != "" {
-		return nil, "", nil
+// initStore opens whatsmeow's device store. It keeps its own SQLite file
+// because whatsmeow owns and migrates that schema itself.
+func initStore(cfg *config.Config) (*sqlstore.Container, error) {
+	if err := cfg.EnsureDataDir(); err != nil {
+		return nil, err
 	}
 
-	ex, err := os.Executable()
+	var storeLog waLog.Logger
+	if cfg.WaDebug != "" {
+		storeLog = waLog.Stdout("Database", cfg.WaDebug, true)
+	}
+
+	container, err := sqlstore.New(context.Background(), "sqlite", cfg.DSN(config.StoreFile), storeLog)
 	if err != nil {
-		panic(err)
-	}
-	exPath := filepath.Dir(ex)
-
-	dbDirectory := exPath + "/dbdata"
-	_, err = os.Stat(dbDirectory)
-	if os.IsNotExist(err) {
-		errDir := os.MkdirAll(dbDirectory, 0751)
-		if errDir != nil {
-			panic("Could not create dbdata directory")
-		}
+		return nil, fmt.Errorf("failed to open whatsmeow store: %v", err)
 	}
 
-	db, err := sql.Open("sqlite", exPath+"/dbdata/users.db?_pragma=foreign_keys(1)&_busy_timeout=3000")
-	if err != nil {
-		return nil, "", err
-	}
-
-	return db, exPath, nil
-}
-
-func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
-	if config.PostgresAuthDB == "" {
-		return nil, nil
-	}
-
-	if err := config.EnsureDBExists(config.PostgresAuthDB); err != nil {
-		logger.LogWarn("Auto-setup auth DB failed (will try connecting anyway): %v", err)
-	}
-
-	db, err := sql.Open("postgres", config.PostgresAuthDB)
-	if err != nil {
-		return nil, fmt.Errorf("erro ao conectar ao banco AUTH PostgreSQL: %v", err)
-	}
-
-	// Configurar pool de conexões para evitar conexões ociosas não fechadas
-	db.SetMaxOpenConns(25)                 // Máximo de 25 conexões abertas simultaneamente
-	db.SetMaxIdleConns(5)                  // Máximo de 5 conexões ociosas no pool
-	db.SetConnMaxLifetime(5 * time.Minute) // Reconectar após 5 minutos para evitar timeouts
-	db.SetConnMaxIdleTime(1 * time.Minute) // Fechar conexões ociosas após 1 minuto
-
-	err = db.Ping()
-	if err != nil {
-		return nil, fmt.Errorf("erro ao pingar banco AUTH PostgreSQL: %v", err)
-	}
-
-	logger.LogInfo("Conectado ao banco AUTH PostgreSQL com pool configurado")
-	return db, nil
+	logger.LogInfo("Opened whatsmeow store at %s", filepath.Join(cfg.DatabasePath, config.StoreFile))
+	return container, nil
 }
 
 // @title Evolution GO
@@ -344,28 +314,16 @@ func main() {
 
 	startTime := time.Now()
 
-	db, err := cfg.CreateUsersDB()
+	db, err := cfg.CreateDB()
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	// Inicializar PostgreSQL AUTH
-	authDB, err := initPostgresAuthDB(cfg)
+	container, err := initStore(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if authDB != nil {
-		defer authDB.Close()
-	}
-
-	// Manter inicialização do SQLite
-	sqliteDB, exPath, err := initAuthDB(cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if sqliteDB != nil {
-		defer sqliteDB.Close()
-	}
+	defer container.Close()
 
 	migrate(db)
 
@@ -405,7 +363,7 @@ func main() {
 		logger.LogInfo("RabbitMQ URL not configured, skipping RabbitMQ connection")
 	}
 
-	r := setupRouter(db, authDB, sqliteDB, cfg, conn, exPath, runtimeCtx)
+	r := setupRouter(db, container, cfg, conn, runtimeCtx)
 
 	// Graceful shutdown with heartbeat
 	heartbeatCtx, heartbeatCancel := context.WithCancel(context.Background())

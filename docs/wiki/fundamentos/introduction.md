@@ -36,7 +36,7 @@ Receba notificações em tempo real através de:
 ### Armazenamento Empresarial
 
 - **Dual Database** - Separação entre dados de autenticação e usuários
-- **PostgreSQL** - Banco principal para produção
+- **SQLite** - Banco embutido, sem servidor externo
 - **SQLite** - Alternativa para desenvolvimento
 - **MinIO/S3** - Armazenamento de mídia escalável
 - Pool de conexões otimizado
@@ -114,7 +114,7 @@ O Evolution GO utiliza a whatsmeow como base e adiciona camada empresarial com A
 - **Framework Web**: Gin
 - **Protocolo WhatsApp**: whatsmeow
 - **ORM**: GORM
-- **Banco de Dados**: PostgreSQL / SQLite
+- **Banco de Dados**: SQLite (embutido)
 - **Filas**: RabbitMQ (AMQP), NATS
 - **Storage**: MinIO (S3-compatible)
 - **Documentação**: Swagger/OpenAPI
@@ -178,7 +178,7 @@ O sistema coleta métricas anônimas para melhorias:
 ### Requisitos
 
 - Go 1.24+ (instalação local) ou Docker 20.10+
-- PostgreSQL 12+ ou SQLite
+- Nenhum banco externo (SQLite embutido)
 - Chave de API para autenticação
 
 ### Instalação Rápida

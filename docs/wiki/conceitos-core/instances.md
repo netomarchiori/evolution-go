@@ -654,7 +654,7 @@ Libera recursos e organiza o sistema.
 - Exemplo: 16GB RAM = ~100 instâncias
 
 **Banco de Dados**:
-- PostgreSQL: 100 conexões simultâneas (padrão)
+- SQLite: um escritor por vez; a aplicacao serializa as escritas
 - Pode configurar mais se necessário
 
 ---

@@ -21,10 +21,12 @@ O Evolution GO usa **dois bancos de dados separados**. Pense nisso como ter dois
 1. **Banco Auth** (`evogo_auth`): Guarda os dados técnicos do WhatsApp
 2. **Banco Users** (`evogo_users`): Guarda os dados da sua aplicação
 
-### Tipos de Banco Suportados
+### Tipo de Banco
 
-- **PostgreSQL**: Recomendado para produção (servidores reais)
-- **SQLite**: Usado para desenvolvimento e testes (arquivo local)
+- **SQLite**: embutido na aplicacao, sem servidor externo. Os dois bancos sao
+  arquivos criados automaticamente dentro de `DATABASE_PATH`:
+  - `main.db` — banco Auth (chaves e dispositivo do WhatsApp)
+  - `app.db` — banco Users (dados da API)
 
 ---
 
@@ -217,12 +219,20 @@ Se você deletar a instância `abc-123`:
 ### Variáveis de Ambiente
 
 ```env
-# Banco Auth (Dados do WhatsApp)
-POSTGRES_AUTH_DB=postgresql://user:pass@localhost:5432/evogo_auth
-
-# Banco Users (Dados da API)
-POSTGRES_USERS_DB=postgresql://user:pass@localhost:5432/evogo_users
+# Diretorio onde os dois arquivos SQLite sao criados.
+# Padrao: uma pasta dbdata/ ao lado do binario.
+DATABASE_PATH=./dbdata
 ```
+
+Os arquivos gerados sao:
+
+| Arquivo | Conteudo |
+|---------|----------|
+| `app.db` | instances, messages, labels, poll_votes, runtime_configs |
+| `main.db` | tabelas `whatsmeow_*` (dispositivo e chaves) |
+
+Cada arquivo tem tambem um `-wal` e um `-shm` ao lado: o banco roda em modo
+WAL, entao os tres fazem parte do banco.
 
 ### Criação Automática de Tabelas
 
@@ -244,11 +254,18 @@ Isso se chama **Auto-Migration** (migração automática).
 **Recomendado**: Backup diário automático
 
 ```bash
-# Backup do banco Auth (CRÍTICO!)
-pg_dump -U postgres evogo_auth > backup_auth_$(date +%Y%m%d).sql
+# Use o comando .backup do SQLite: ele faz uma copia consistente mesmo com a
+# aplicacao rodando. Copiar o arquivo com `cp` pode capturar um estado parcial
+# porque o WAL ainda nao foi integrado.
+sqlite3 ./dbdata/main.db ".backup backup_auth_$(date +%Y%m%d).db"
+sqlite3 ./dbdata/app.db  ".backup backup_app_$(date +%Y%m%d).db"
+```
 
-# Backup do banco Users
-pg_dump -U postgres evogo_users > backup_users_$(date +%Y%m%d).sql
+Para parar a aplicacao e copiar os arquivos manualmente, copie tambem os
+arquivos `-wal` e `-shm`, ou rode um checkpoint antes:
+
+```bash
+sqlite3 ./dbdata/app.db "PRAGMA wal_checkpoint(TRUNCATE);"
 ```
 
 💡 O backup do **Auth** é mais crítico pois contém as chaves de criptografia!
@@ -270,15 +287,9 @@ Tabelas crescem com o tempo:
 
 **O que é**: Reutilizar conexões ao banco ao invés de abrir/fechar toda hora.
 
-**Configurações recomendadas**:
-
-**Desenvolvimento** (computador local):
-- Máximo 20 conexões simultâneas
-- 5 conexões em stand-by
-
-**Produção** (servidor):
-- Máximo 100 conexões simultâneas
-- 25 conexões em stand-by
+No SQLite so existe **um escritor por vez**. Por isso a aplicacao usa uma
+unica conexao para o banco `app.db`, deixando as escritas concorrentes na fila
+do pool em vez de disputarem o lock do arquivo. Nao ha o que ajustar aqui.
 
 ### 4. Índices para Performance
 
@@ -294,36 +305,33 @@ Tabelas crescem com o tempo:
 
 **Recomendações**:
 
-```bash
-# Deletar mensagens com mais de 90 dias
-DELETE FROM messages WHERE timestamp < NOW() - INTERVAL '90 days';
+```sql
+-- Deletar mensagens com mais de 90 dias.
+-- timestamp e uma string 'YYYY-MM-DD HH:MM:SS', entao a comparacao textual
+-- funciona e datetime() entende o mesmo formato.
+DELETE FROM messages WHERE timestamp < datetime('now', '-90 days');
+```
 
-# Deletar instâncias desconectadas há mais de 30 dias
-DELETE FROM instances 
-WHERE connected = false 
-AND updated_at < NOW() - INTERVAL '30 days';
+Depois de apagar muita coisa, recupere o espaco em disco:
+
+```bash
+sqlite3 ./dbdata/app.db "VACUUM;"
 ```
 
 ---
 
 ## Troubleshooting
 
-### Erro: "too many connections"
+### Erro: "database is locked"
 
-**Problema**: Muitas conexões abertas ao banco.
+**Problema**: uma escrita esperou mais que o `busy_timeout` para pegar o lock.
 
 **Soluções**:
-1. Verifique quantas conexões o PostgreSQL permite
-2. Reduza o número de conexões máximas no Evolution GO
-3. Aumente o limite no PostgreSQL
-
-```bash
-# Ver limite atual
-psql -c "SHOW max_connections;"
-
-# Aumentar para 200 (editar postgresql.conf)
-max_connections = 200
-```
+1. Verifique se outro processo esta com o arquivo aberto (dois Evolution GO
+   apontando para o mesmo `DATABASE_PATH` nao e suportado)
+2. Confirme que o volume nao e um sistema de arquivos de rede (NFS/SMB), onde
+   o lock do SQLite nao funciona de forma confiavel
+3. Evite manter transacoes longas abertas por ferramentas externas
 
 ### Erro: "table does not exist"
 

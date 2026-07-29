@@ -67,7 +67,7 @@ Se aplicável, adicione screenshots ou logs.
 - OS: [ex: Ubuntu 22.04]
 - Go Version: [ex: 1.24.0]
 - Evolution GO Version: [ex: v1.0.0]
-- PostgreSQL Version: [ex: 15.2]
+- Storage: [ex: SQLite embutido, volume local]
 
 **Informações Adicionais**
 Qualquer outro contexto sobre o problema.

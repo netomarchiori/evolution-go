@@ -8,12 +8,12 @@ import (
 )
 
 type Message struct {
-	Id        string          `json:"id" gorm:"type:uuid;primaryKey"`
+	Id        string          `json:"id" gorm:"primaryKey"`
 	MessageID string          `json:"message_id" gorm:"unique"`
 	Timestamp string          `json:"timestamp"`
 	Status    string          `json:"status"`
-	Source    string          `json:"source"`
-	Referral  json.RawMessage `json:"referral,omitempty" gorm:"type:jsonb"`
+	Source    string          `json:"source" gorm:"index"`
+	Referral  json.RawMessage `json:"referral,omitempty"`
 }
 
 func (m *Message) BeforeCreate(tx *gorm.DB) (err error) {

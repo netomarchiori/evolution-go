@@ -20,14 +20,12 @@ Métodos de instalação do Evolution GO para diferentes ambientes.
 
 - Docker 20.10+
 - Docker Compose 2.0+
-- PostgreSQL 12+ (containerizado)
 - Mínimo 1GB RAM
 - Mínimo 2GB disco
 
 ### Instalação Local
 
 - Go 1.24+
-- PostgreSQL 12+
 - Git
 - Mínimo 1GB RAM
 - Mínimo 2GB disco
@@ -106,8 +104,6 @@ Aguarde ~30 segundos para inicialização completa.
 # Evolution GO
 docker-compose logs -f evolution-go
 
-# PostgreSQL
-docker-compose logs -f postgres
 ```
 
 ### 5. Acessar Aplicação
@@ -122,36 +118,12 @@ docker-compose logs -f postgres
 
 Para ambientes de desenvolvimento.
 
-### 1. Instalar PostgreSQL
+### 1. Banco de Dados
 
-**Ubuntu/Debian:**
-```bash
-sudo apt-get update
-sudo apt-get install postgresql postgresql-contrib
-```
+Nada a instalar: o banco e SQLite e os arquivos sao criados na primeira
+execucao, dentro de `DATABASE_PATH` (padrao `./dbdata`).
 
-**macOS:**
-```bash
-brew install postgresql@15
-brew services start postgresql@15
-```
-
-**Windows:**  
-Download: https://www.postgresql.org/download/windows/
-
-### 2. Configurar Banco de Dados
-
-```bash
-sudo -u postgres psql
-```
-
-```sql
-CREATE DATABASE evogo_auth;
-CREATE DATABASE evogo_users;
-\q
-```
-
-### 3. Instalar Go
+### 2. Instalar Go
 
 Download: https://go.dev/dl/
 
@@ -191,8 +163,7 @@ Configuração mínima:
 SERVER_PORT=4000
 GLOBAL_API_KEY=sua-chave-gerada
 
-POSTGRES_AUTH_DB=postgresql://postgres:postgres@localhost:5432/evogo_auth?sslmode=disable
-POSTGRES_USERS_DB=postgresql://postgres:postgres@localhost:5432/evogo_users?sslmode=disable
+DATABASE_PATH=./dbdata
 DATABASE_SAVE_MESSAGES=false
 
 WADEBUG=DEBUG
@@ -249,8 +220,7 @@ nano docker-compose.swarm.yml
 
 Configure:
 - `GLOBAL_API_KEY`
-- `POSTGRES_AUTH_DB`
-- `POSTGRES_USERS_DB`
+- `DATABASE_PATH` (opcional)
 - Labels Traefik (se aplicável)
 
 ### 4. Deploy
@@ -285,7 +255,6 @@ docker-compose -f docker-compose-full.yml up -d
 | Serviço | Porta | Função |
 |---------|-------|--------|
 | Evolution GO | 4000 | API principal |
-| PostgreSQL | 5432 | Banco de dados |
 | RabbitMQ | 5672, 15672 | Filas de mensagens |
 | MinIO | 9000, 9001 | Storage de objetos |
 | NATS | 4222 | Mensageria (opcional) |
@@ -355,19 +324,25 @@ tail -f logs/evolution-go.log
 
 ## Solução de Problemas
 
-### Connection Refused (PostgreSQL)
+### Erro de acesso ao banco (SQLite)
 
 **Diagnóstico:**
 ```bash
-docker-compose ps postgres
-# Ou local:
-sudo systemctl status postgresql
+# O diretorio existe e a aplicacao consegue escrever nele?
+ls -la ./dbdata
+
+# No Docker, confirme que o volume esta montado em DATABASE_PATH
+docker-compose exec evolution-go ls -la /app/dbdata
 ```
 
-**Verificar databases:**
+**Verificar as tabelas:**
 ```bash
-docker-compose exec postgres psql -U postgres -c "\l"
+sqlite3 ./dbdata/app.db ".tables"
+sqlite3 ./dbdata/main.db ".tables"
 ```
+
+Se o diretorio estiver vazio depois de subir a aplicacao, verifique os logs:
+o banco e criado no boot, antes do servidor HTTP atender.
 
 ### Porta em Uso
 
@@ -388,7 +363,7 @@ docker-compose logs evolution-go
 
 **Causas comuns:**
 - `GLOBAL_API_KEY` não definida
-- PostgreSQL não acessível
+- Diretorio do banco sem permissao de escrita
 - Credenciais incorretas
 
 ### Permissões de Volume

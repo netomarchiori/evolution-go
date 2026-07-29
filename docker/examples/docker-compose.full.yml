@@ -15,9 +15,11 @@ services:
       # Segurança
       GLOBAL_API_KEY: "sua-chave-api-segura-aqui"
 
-      # Banco de Dados PostgreSQL
-      POSTGRES_AUTH_DB: "postgresql://postgres:postgres@postgres:5432/evogo_auth?sslmode=disable"
-      POSTGRES_USERS_DB: "postgresql://postgres:postgres@postgres:5432/evogo_users?sslmode=disable"
+      # Banco de Dados SQLite
+      # app.db (dados da aplicacao) e main.db (chaves do whatsmeow) sao criados
+      # automaticamente em DATABASE_PATH. Persista esse volume: ele guarda a
+      # licenca e as chaves de pareamento.
+      DATABASE_PATH: "/app/dbdata"
       DATABASE_SAVE_MESSAGES: "true"
 
       # Logs e Debug
@@ -75,25 +77,8 @@ services:
     networks:
       - evolution_network
     depends_on:
-      - postgres
       - rabbitmq
       - minio
-
-  postgres:
-    image: postgres:15-alpine
-    container_name: evolution-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
-    networks:
-      - evolution_network
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
@@ -131,8 +116,6 @@ volumes:
   evolution_data:
     driver: local
   evolution_logs:
-    driver: local
-  postgres_data:
     driver: local
   rabbitmq_data:
     driver: local

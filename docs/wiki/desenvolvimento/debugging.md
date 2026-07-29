@@ -71,47 +71,32 @@ kill -9 <PID>
 SERVER_PORT=4001
 ```
 
-### 2. Erro: "connection refused" (PostgreSQL)
+### 2. Erro: "unable to open database file"
 
-**Causa**: PostgreSQL não está rodando ou inacessível.
+**Causa**: o diretorio de `DATABASE_PATH` nao existe ou nao e gravavel.
 
 **Solução**:
 
 ```bash
-# Verificar se PostgreSQL está rodando
-sudo systemctl status postgresql
+# Verificar o diretorio
+ls -la ./dbdata
 
-# Ou via Docker
-docker ps | grep postgres
-
-# Iniciar PostgreSQL
-sudo systemctl start postgresql
-
-# Ou via Docker
-docker start postgres
-
-# Testar conexão
-psql -h localhost -U postgres -d evogo_auth
+# No Docker, confirmar que o volume esta montado
+docker-compose exec evolution-go ls -la /app/dbdata
 ```
 
-### 3. Erro: "database does not exist"
+### 3. Erro: "database is locked"
 
-**Causa**: Databases `evogo_auth` ou `evogo_users` não criados.
+**Causa**: outra escrita segurou o lock por mais tempo que o `busy_timeout`.
 
 **Solução**:
 
 ```bash
-# Criar databases
-sudo -u postgres psql << EOF
-CREATE DATABASE evogo_auth;
-CREATE DATABASE evogo_users;
-EOF
+# Ha mais de um processo usando o mesmo dbdata?
+fuser ./dbdata/app.db
 
-# Ou via Docker
-docker exec -i postgres psql -U postgres << EOF
-CREATE DATABASE evogo_auth;
-CREATE DATABASE evogo_users;
-EOF
+# O volume e NFS/SMB? O lock do SQLite nao e confiavel nesses sistemas.
+df -T ./dbdata
 ```
 
 ### 4. Erro: "invalid API key"
@@ -276,26 +261,22 @@ go tool pprof goroutine.prof
 
 ### Queries Lentas
 
-```sql
--- Habilitar log de queries lentas (PostgreSQL)
-ALTER DATABASE evogo_users SET log_min_duration_statement = 1000;
+O GORM ja registra no log qualquer query acima de 200ms. Para inspecionar o
+plano de uma query especifica:
 
--- Ver queries lentas
-SELECT query, calls, total_time, mean_time
-FROM pg_stat_statements
-ORDER BY mean_time DESC
-LIMIT 10;
+```bash
+sqlite3 ./dbdata/app.db "EXPLAIN QUERY PLAN
+  SELECT * FROM messages WHERE source = '5511999999999';"
 ```
 
 ### Ver Conexões Ativas
 
-```sql
--- PostgreSQL
-SELECT count(*) FROM pg_stat_activity;
+O banco de aplicacao usa **uma unica conexao** (SQLite aceita um escritor por
+vez), entao nao ha pool para inspecionar. Para ver quem esta com os arquivos
+abertos:
 
-SELECT datname, usename, state, query
-FROM pg_stat_activity
-WHERE datname IN ('evogo_auth', 'evogo_users');
+```bash
+fuser -v ./dbdata/app.db ./dbdata/main.db
 ```
 
 ### Índices Faltantes
@@ -361,13 +342,13 @@ dlv debug cmd/evolution-go/main.go -- -dev
 Importar collection Swagger:
 - URL: http://localhost:4000/swagger/doc.json
 
-### 3. pgAdmin / DBeaver
+### 3. sqlite3 / DB Browser for SQLite
 
-Conectar ao PostgreSQL:
-- Host: localhost
-- Port: 5432
-- Database: evogo_users
-- Username: postgres
+```bash
+sqlite3 ./dbdata/app.db
+sqlite> .tables
+sqlite> .schema instances
+```
 
 ### 4. Docker Stats
 
@@ -387,7 +368,7 @@ Quando algo não funciona:
 
 1. ✅ Verificar logs: `docker-compose logs -f`
 2. ✅ Verificar .env: variáveis corretas?
-3. ✅ Verificar PostgreSQL: está rodando?
+3. ✅ Verificar `dbdata`: existe e e gravavel?
 4. ✅ Verificar porta: 4000 livre?
 5. ✅ Verificar API key: está correta?
 6. ✅ Testar health check: `/server/ok`

@@ -475,7 +475,7 @@ O Evolution GO gera um código de 8 dígitos único e o retorna na API. Esse có
 
 Depois do primeiro pareamento bem-sucedido via QR Code:
 
-1. **Sessão é salva** no banco de dados PostgreSQL
+1. **Sessão é salva** no banco SQLite (`main.db`)
 2. **Próxima inicialização**: Sessão é carregada automaticamente
 3. **Conecta diretamente** sem necessidade de novo QR Code
 

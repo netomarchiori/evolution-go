@@ -8,7 +8,7 @@ import (
 )
 
 type Instance struct {
-	Id               string    `json:"id" gorm:"type:uuid;primaryKey"`
+	Id               string    `json:"id" gorm:"primaryKey"`
 	Name             string    `json:"name"`
 	Token            string    `json:"token" gorm:"unique"`
 	Webhook          string    `json:"webhook"`

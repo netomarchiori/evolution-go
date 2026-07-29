@@ -29,14 +29,15 @@ Para documentação detalhada, consulte: [Configuração](../fundamentos/configu
 
 | Variável | Descrição |
 |----------|-----------|
-| `POSTGRES_AUTH_DB` | Connection string banco de autenticação |
-| `POSTGRES_USERS_DB` | Connection string banco de usuários |
+| `DATABASE_PATH` | Diretorio dos arquivos SQLite (padrao: `dbdata/` ao lado do binario) |
 
 **Formato:**
 ```env
-POSTGRES_AUTH_DB=postgresql://user:pass@host:5432/evogo_auth?sslmode=disable
-POSTGRES_USERS_DB=postgresql://user:pass@host:5432/evogo_users?sslmode=disable
+DATABASE_PATH=./dbdata
 ```
+
+Nenhum servidor de banco e necessario. O diretorio recebe `app.db` (dados da
+API) e `main.db` (chaves do whatsmeow), cada um com seus arquivos `-wal`/`-shm`.
 
 ---
 
@@ -188,8 +189,7 @@ CLIENT_NAME=evolution
 OS_NAME=Linux
 
 # Banco de Dados
-POSTGRES_AUTH_DB=postgresql://postgres:senha@postgres:5432/evogo_auth?sslmode=disable
-POSTGRES_USERS_DB=postgresql://postgres:senha@postgres:5432/evogo_users?sslmode=disable
+DATABASE_PATH=/app/dbdata
 
 # Logs
 WADEBUG=INFO

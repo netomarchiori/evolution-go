@@ -101,7 +101,12 @@ func (i *instanceRepository) Update(instance *instance_model.Instance) error {
 }
 
 func (i *instanceRepository) UpdateConnected(userId string, status bool, disconnectReason string) error {
-	return i.db.Model(&instance_model.Instance{}).Where("id = ?", userId).Update("connected", status).Update("disconnect_reason", disconnectReason).Error
+	// One UPDATE rather than two chained ones: writes serialize on SQLite, so
+	// halving the round trips on a hot path matters more than it used to.
+	return i.db.Model(&instance_model.Instance{}).Where("id = ?", userId).Updates(map[string]interface{}{
+		"connected":         status,
+		"disconnect_reason": disconnectReason,
+	}).Error
 }
 
 func (i *instanceRepository) UpdateQrcode(userId string, qr string) error {

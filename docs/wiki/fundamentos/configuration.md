@@ -86,32 +86,29 @@ OS_NAME=Linux
 
 ---
 
-## Banco de Dados PostgreSQL
+## Banco de Dados SQLite
 
-### POSTGRES_AUTH_DB
+O Evolution GO usa SQLite embutido: nao ha servidor de banco para instalar,
+configurar ou manter.
 
-String de conexão para banco de autenticação.
+### DATABASE_PATH
 
-- **Formato**: `postgresql://user:pass@host:port/database?sslmode=disable`
-
-```env
-POSTGRES_AUTH_DB=postgresql://postgres:senha@postgres:5432/evogo_auth?sslmode=disable
-```
-
-### POSTGRES_USERS_DB
-
-String de conexão para banco de dados de usuários.
+Diretorio onde os arquivos do banco sao criados. Se nao for definido, usa uma
+pasta `dbdata/` ao lado do binario.
 
 ```env
-POSTGRES_USERS_DB=postgresql://postgres:senha@postgres:5432/evogo_users?sslmode=disable
+DATABASE_PATH=./dbdata
 ```
 
-**Componentes da URL:**
-- `postgres` - usuário
-- `senha` - password (substituir)
-- `postgres` - hostname (ou `localhost`)
-- `5432` - porta
-- `evogo_auth` / `evogo_users` - database name
+Dois arquivos sao criados automaticamente na primeira execucao:
+
+| Arquivo | Conteudo |
+|---------|----------|
+| `app.db` | instancias, mensagens, labels, votos de enquete e a licenca |
+| `main.db` | dispositivo e chaves de criptografia do whatsmeow |
+
+⚠️ Faca backup desse diretorio. Perder `main.db` significa parear todas as
+instancias novamente pelo QR Code.
 
 ---
 
@@ -531,8 +528,7 @@ CLIENT_NAME=evolution
 OS_NAME=Linux
 
 # Banco de Dados
-POSTGRES_AUTH_DB=postgresql://postgres:senha@postgres:5432/evogo_auth?sslmode=disable
-POSTGRES_USERS_DB=postgresql://postgres:senha@postgres:5432/evogo_users?sslmode=disable
+DATABASE_PATH=/app/dbdata
 
 # Logs
 WADEBUG=INFO

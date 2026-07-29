@@ -1,17 +1,14 @@
 package config_env
 
 const (
-	POSTGRES_AUTH_DB        = "POSTGRES_AUTH_DB"
-	POSTGRES_USERS_DB       = "POSTGRES_USERS_DB"
-	POSTGRES_HOST           = "POSTGRES_HOST"
-	POSTGRES_PORT           = "POSTGRES_PORT"
-	POSTGRES_USER           = "POSTGRES_USER"
-	POSTGRES_PASSWORD       = "POSTGRES_PASSWORD"
-	POSTGRES_DB             = "POSTGRES_DB"
+	DATABASE_PATH           = "DATABASE_PATH"
 	DATABASE_SAVE_MESSAGES  = "DATABASE_SAVE_MESSAGES"
 	GLOBAL_API_KEY          = "GLOBAL_API_KEY"
-	WA_DEBUG                = "DEBUG_ENABLED"
-	LOGTYPE                 = "LOG_TYPE"
+	// These match the names documented in .env.example and the compose files.
+	// They previously read DEBUG_ENABLED/LOG_TYPE, which nothing ever set, so
+	// WaDebug was always empty and whatsmeow's DB logging never turned on.
+	WA_DEBUG                = "WADEBUG"
+	LOGTYPE                 = "LOGTYPE"
 	WEBHOOKFILES            = "WEBHOOK_FILES"
 	CONNECT_ON_STARTUP      = "CONNECT_ON_STARTUP"
 	OS_NAME                 = "OS_NAME"

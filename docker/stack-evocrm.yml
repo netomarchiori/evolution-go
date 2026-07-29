@@ -13,14 +13,11 @@ services:
       # Segurança (ALTERE a chave abaixo)
       GLOBAL_API_KEY: "429683C4C977415CAAFCCE10F7D57E11"
 
-      # Banco de Dados PostgreSQL (serviço 'postgres' já existente)
-      POSTGRES_AUTH_DB: "postgresql://pastorini:pastorini123@postgres:5432/pastorini_api?sslmode=disable"
-      POSTGRES_USERS_DB: "postgresql://pastorini:pastorini123@postgres:5432/pastorini_api?sslmode=disable"
-      POSTGRES_HOST: "postgres"
-      POSTGRES_PORT: "5432"
-      POSTGRES_USER: "pastorini"
-      POSTGRES_PASSWORD: "pastorini123"
-      POSTGRES_DB: "pastorini_api"
+      # Banco de Dados SQLite
+      # app.db (dados da aplicacao) e main.db (chaves do whatsmeow) sao criados
+      # automaticamente em DATABASE_PATH. Persista esse volume: ele guarda a
+      # licenca e as chaves de pareamento.
+      DATABASE_PATH: "/app/dbdata"
       DATABASE_SAVE_MESSAGES: "false"
 
       # Logs e Debug

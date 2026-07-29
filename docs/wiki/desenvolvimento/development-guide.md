@@ -24,7 +24,7 @@ O Evolution GO é um **gateway de API WhatsApp** escrito em Go, utilizando:
 - **Linguagem**: Go 1.24+
 - **Framework Web**: Gin
 - **ORM**: GORM
-- **Banco de Dados**: PostgreSQL / SQLite
+- **Banco de Dados**: SQLite (embutido)
 - **WhatsApp Library**: whatsmeow
 - **Documentação API**: Swagger
 
@@ -36,8 +36,6 @@ O Evolution GO é um **gateway de API WhatsApp** escrito em Go, utilizando:
 
 - **Go 1.24+** ([Download](https://go.dev/dl/))
 - **Git** ([Download](https://git-scm.com/downloads))
-- **PostgreSQL 12+** ([Download](https://www.postgresql.org/download/))
-  - Ou usar Docker: `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:15-alpine`
 
 ### Opcionais
 
@@ -50,7 +48,7 @@ O Evolution GO é um **gateway de API WhatsApp** escrito em Go, utilizando:
 
 - **IDE**: VSCode, GoLand, ou Vim/Neovim
 - **Postman** ou **Insomnia** (para testar API)
-- **PostgreSQL Client**: pgAdmin, DBeaver, ou psql
+- **SQLite Client**: `sqlite3`, DB Browser for SQLite, ou DBeaver
 - **Git GUI**: GitKraken, Sourcetree (opcional)
 
 ---
@@ -79,41 +77,14 @@ go mod download
 make deps
 ```
 
-### 3. Configurar PostgreSQL
+### 3. Configurar o Banco
 
-**Opção A: PostgreSQL Local**
-
-```bash
-# Ubuntu/Debian
-sudo apt-get install postgresql postgresql-contrib
-sudo systemctl start postgresql
-
-# macOS
-brew install postgresql@15
-brew services start postgresql@15
-
-# Criar databases
-sudo -u postgres psql << EOF
-CREATE DATABASE evogo_auth;
-CREATE DATABASE evogo_users;
-EOF
-```
-
-**Opção B: PostgreSQL via Docker**
+Nao ha nada a configurar: o banco e SQLite e os arquivos sao criados na
+primeira execucao dentro de `DATABASE_PATH` (padrao `./dbdata`).
 
 ```bash
-docker run -d \
-  --name postgres \
-  -p 5432:5432 \
-  -e POSTGRES_PASSWORD=postgres \
-  -v postgres_data:/var/lib/postgresql/data \
-  postgres:15-alpine
-
-# Criar databases
-docker exec -i postgres psql -U postgres << EOF
-CREATE DATABASE evogo_auth;
-CREATE DATABASE evogo_users;
-EOF
+# Para comecar do zero, basta apagar o diretorio
+rm -rf ./dbdata
 ```
 
 ### 4. Configurar Variáveis de Ambiente
@@ -136,9 +107,8 @@ CLIENT_NAME=evolution-dev
 # API Key (gere uma segura)
 GLOBAL_API_KEY=dev-key-12345
 
-# PostgreSQL
-POSTGRES_AUTH_DB=postgresql://postgres:postgres@localhost:5432/evogo_auth?sslmode=disable
-POSTGRES_USERS_DB=postgresql://postgres:postgres@localhost:5432/evogo_users?sslmode=disable
+# Banco (opcional — padrao e ./dbdata)
+DATABASE_PATH=./dbdata
 DATABASE_SAVE_MESSAGES=false
 
 # Logs

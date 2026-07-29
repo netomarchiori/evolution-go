@@ -23,14 +23,15 @@ Sim. É possível gerenciar quantas instâncias forem necessárias, cada uma rep
 
 ## Instalação
 
-### SQLite vs PostgreSQL
+### Qual banco de dados e usado?
 
-**PostgreSQL** é fortemente recomendado para produção devido a:
-- Performance superior em ambientes multiusuário
-- Suporte a conexões concorrentes
-- Recursos empresariais (replicação, backup incremental)
+SQLite, embutido na aplicacao. Nao ha servidor de banco para instalar ou
+manter: os arquivos sao criados em `DATABASE_PATH` na primeira execucao.
 
-SQLite é adequado apenas para desenvolvimento/testes.
+O SQLite aceita **um escritor por vez**, e a aplicacao serializa as escritas
+para lidar com isso. Para um servidor unico com varias instancias de WhatsApp
+isso e suficiente. O ponto de atencao e operacional: o banco vive no disco do
+container, entao o volume precisa ser persistido e incluido no backup.
 
 ### Geração de API Key
 
@@ -166,9 +167,8 @@ DATABASE_SAVE_MESSAGES=false
 EVENT_IGNORE_STATUS=true
 EVENT_IGNORE_GROUP=false  # conforme necessidade
 
-# Usar PostgreSQL
-POSTGRES_AUTH_DB=postgresql://...
-POSTGRES_USERS_DB=postgresql://...
+# Diretorio do banco (em um volume persistente)
+DATABASE_PATH=/app/dbdata
 ```
 
 **Infraestrutura**:
@@ -200,15 +200,19 @@ Configurar `DATABASE_SAVE_MESSAGES=false` se histórico não for necessário:
 
 ```bash
 # Backup com criptografia
-docker exec postgres pg_dumpall -U postgres | \
-  gzip | \
+# .backup gera uma copia consistente mesmo com a aplicacao rodando
+docker exec evolution-go sqlite3 /app/dbdata/app.db ".backup /tmp/app.db"
+docker exec evolution-go sqlite3 /app/dbdata/main.db ".backup /tmp/main.db"
+docker cp evolution-go:/tmp/app.db  ./app.db
+docker cp evolution-go:/tmp/main.db ./main.db
+tar czf - app.db main.db | \
   gpg --encrypt --recipient seu@email.com \
-  > backup-$(date +%Y%m%d).sql.gz.gpg
+  > backup-$(date +%Y%m%d).tar.gz.gpg
 
-# Restauração
-gpg --decrypt backup-20250111.sql.gz.gpg | \
-  gunzip | \
-  docker exec -i postgres psql -U postgres
+# Restauração (com a aplicacao parada)
+gpg --decrypt backup-20250111.tar.gz.gpg | tar xzf -
+docker cp ./app.db  evolution-go:/app/dbdata/app.db
+docker cp ./main.db evolution-go:/app/dbdata/main.db
 ```
 
 ---

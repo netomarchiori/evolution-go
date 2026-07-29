@@ -31,9 +31,9 @@ Guia de deploy do Evolution GO usando Docker, Docker Compose, Swarm e Kubernetes
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
 │  ┌──────────────┐      ┌──────────────┐      ┌──────────────┐ │
-│  │ Evolution GO │◄────►│  PostgreSQL  │      │  RabbitMQ    │ │
-│  │   (API)      │      │   (Auth DB)  │      │  (Events)    │ │
-│  │  Port: 4000  │      │   (Users DB) │      │  Port: 5672  │ │
+│  │ Evolution GO │◄────►│    SQLite    │      │  RabbitMQ    │ │
+│  │   (API)      │      │  app.db      │      │  (Events)    │ │
+│  │  Port: 4000  │      │  main.db     │      │  Port: 5672  │ │
 │  └──────┬───────┘      └──────────────┘      └──────────────┘ │
 │         │                                                       │
 │         │              ┌──────────────┐      ┌──────────────┐ │
@@ -59,7 +59,7 @@ Guia de deploy do Evolution GO usando Docker, Docker Compose, Swarm e Kubernetes
 
 ### Setup Básico
 
-Configuração mínima com Evolution GO + PostgreSQL.
+Configuração mínima: apenas o Evolution GO (o banco e embutido).
 
 #### docker-compose.yml
 
@@ -78,8 +78,7 @@ services:
       CLIENT_NAME: "evolution"
       GLOBAL_API_KEY: "SUBSTITUA-POR-UUID-FORTE"
 
-      POSTGRES_AUTH_DB: "postgresql://postgres:postgres@postgres:5432/evogo_auth?sslmode=disable"
-      POSTGRES_USERS_DB: "postgresql://postgres:postgres@postgres:5432/evogo_users?sslmode=disable"
+      DATABASE_PATH: "/app/dbdata"
       DATABASE_SAVE_MESSAGES: "false"
 
       WADEBUG: "INFO"
@@ -92,29 +91,11 @@ services:
       - evolution_logs:/app/logs
     networks:
       - evolution_network
-    depends_on:
-      - postgres
 
-  postgres:
-    image: postgres:15-alpine
-    container_name: postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
-    networks:
-      - evolution_network
 
 volumes:
   evolution_data:
   evolution_logs:
-  postgres_data:
 
 networks:
   evolution_network:
@@ -162,8 +143,7 @@ services:
       SERVER_PORT: 4000
       GLOBAL_API_KEY: "SUA-CHAVE-AQUI"
 
-      POSTGRES_AUTH_DB: "postgresql://postgres:senha@postgres:5432/evogo_auth?sslmode=disable"
-      POSTGRES_USERS_DB: "postgresql://postgres:senha@postgres:5432/evogo_users?sslmode=disable"
+      DATABASE_PATH: "/app/dbdata"
       DATABASE_SAVE_MESSAGES: "true"
 
       AMQP_URL: "amqp://admin:admin@rabbitmq:5672/default"
@@ -180,21 +160,9 @@ services:
     volumes:
       - evolution_data:/app/dbdata
       - evolution_logs:/app/logs
-    depends_on:
-      - postgres
       - rabbitmq
       - minio
 
-  postgres:
-    image: postgres:15-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: senha
-      POSTGRES_DB: postgres
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
@@ -232,7 +200,6 @@ services:
 volumes:
   evolution_data:
   evolution_logs:
-  postgres_data:
   rabbitmq_data:
   minio_data:
 ```
@@ -250,15 +217,11 @@ volumes:
 ```bash
 # .env
 EVOLUTION_VERSION=latest
-POSTGRES_VERSION=15-alpine
 
 # Portas
 EVOLUTION_PORT=4000
-POSTGRES_PORT=5432
 
 # Credenciais
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=senha_forte
 RABBITMQ_USER=admin
 RABBITMQ_PASS=senha_forte
 
@@ -290,13 +253,6 @@ services:
       retries: 3
       start_period: 40s
 
-  postgres:
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   rabbitmq:
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "ping"]
@@ -318,16 +274,6 @@ services:
         reservations:
           cpus: '0.5'
           memory: 512M
-
-  postgres:
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 1G
-        reservations:
-          cpus: '0.25'
-          memory: 256M
 ```
 
 ---
@@ -371,8 +317,7 @@ services:
     environment:
       SERVER_PORT: 4000
       GLOBAL_API_KEY: "sua-chave-api"
-      POSTGRES_AUTH_DB: "postgresql://user:pass@postgres:5432/evogo_auth"
-      POSTGRES_USERS_DB: "postgresql://user:pass@postgres:5432/evogo_users"
+      DATABASE_PATH: "/app/dbdata"
 
     volumes:
       - evolution_go_data:/app/dbdata
@@ -478,7 +423,6 @@ data:
 ```bash
 kubectl create secret generic evolution-secrets \
   --from-literal=GLOBAL_API_KEY=$(uuidgen) \
-  --from-literal=POSTGRES_PASSWORD=$(openssl rand -base64 32) \
   --namespace=evolution-go
 ```
 
@@ -727,17 +671,17 @@ docker-compose logs evolution-go
 
 # Verificar variáveis obrigatórias
 # - GLOBAL_API_KEY
-# - POSTGRES_*_DB
+# - DATABASE_PATH (opcional)
 ```
 
-### Conectividade PostgreSQL
+### Acesso ao Banco
 
 ```bash
-# Testar conexão
-docker-compose exec evolution-go ping postgres
+# O volume esta montado e gravavel?
+docker-compose exec evolution-go ls -la /app/dbdata
 
-# Verificar porta
-docker-compose exec evolution-go nc -zv postgres 5432
+# Tabelas criadas?
+docker-compose exec evolution-go sqlite3 /app/dbdata/app.db ".tables"
 
 # Inspecionar rede
 docker network inspect evolution_network

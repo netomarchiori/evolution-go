@@ -316,7 +316,7 @@ funcionalidade/
 
 **GORM** - ORM (Mapeador Objeto-Relacional)
 - Facilita trabalhar com banco de dados
-- Suporta PostgreSQL e SQLite
+- Usa SQLite (embutido), via GORM
 - Migrations automáticas
 
 **O que faz**: Converte dados entre o código e o banco de dados.
@@ -444,7 +444,7 @@ Pode ter múltiplas cópias do Evolution GO:
         └──────────┼───────────┘
                    │
             ┌──────▼──────┐
-            │  PostgreSQL │
+            │   SQLite    │
             └─────────────┘
 ```
 

@@ -56,14 +56,13 @@ func (l *labelRepository) GetAllLabelsByInstanceID(instanceID string) ([]label_m
 }
 
 func (l *labelRepository) UpsertLabel(label label_model.Label) error {
-	return l.db.Where("instance_id = ? AND label_id = ?",
-		label.InstanceID,
-		label.LabelID,
-	).Assign(label_model.Label{
-		LabelName:    label.LabelName,
-		LabelColor:   label.LabelColor,
-		PredefinedId: label.PredefinedId,
-	}).FirstOrCreate(&label).Error
+	// Atomic upsert on the (instance_id, label_id) natural key. The previous
+	// read-then-write via FirstOrCreate could insert duplicate rows when two
+	// LabelEdit events for the same label arrived concurrently.
+	return l.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "instance_id"}, {Name: "label_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"label_name", "label_color", "predefined_id"}),
+	}).Create(&label).Error
 }
 
 func NewLabelRepository(db *gorm.DB) LabelRepository {

@@ -127,7 +127,6 @@ http {
 
 ```bash
 # Criar secrets
-echo "senha_postgres" | docker secret create postgres_password -
 echo "$(uuidgen)" | docker secret create evolution_api_key -
 
 # docker-compose.swarm.yml
@@ -135,15 +134,11 @@ services:
   evolution-go:
     secrets:
       - evolution_api_key
-      - postgres_password
     environment:
       GLOBAL_API_KEY_FILE: /run/secrets/evolution_api_key
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
 
 secrets:
   evolution_api_key:
-    external: true
-  postgres_password:
     external: true
 ```
 
@@ -153,7 +148,6 @@ secrets:
 # Criar secrets
 kubectl create secret generic evolution-secrets \
   --from-literal=GLOBAL_API_KEY=$(uuidgen) \
-  --from-literal=POSTGRES_PASSWORD=$(openssl rand -base64 32) \
   --namespace=evolution-go
 
 # Habilitar encryption at rest
@@ -168,11 +162,6 @@ kubectl create secret generic evolution-secrets \
             secretKeyRef:
               name: evolution-secrets
               key: GLOBAL_API_KEY
-        - name: POSTGRES_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: evolution-secrets
-              key: POSTGRES_PASSWORD
 ```
 
 ### HashiCorp Vault
@@ -279,10 +268,6 @@ services:
     networks:
       - frontend
       - backend
-
-  postgres:
-    networks:
-      - backend  # Apenas rede interna
 ```
 
 ---
@@ -453,21 +438,26 @@ sudo crontab -e
 
 ## Segurança do Banco de Dados
 
-### PostgreSQL Hardening
+### SQLite Hardening
 
-```ini
-# postgresql.conf
+O banco e um arquivo no disco do host, nao um servico de rede. Isso remove toda
+a superficie de ataque de autenticacao e TLS de banco, e move a protecao para
+permissoes de arquivo e criptografia do volume.
 
-# SSL obrigatório
-ssl = on
-ssl_cert_file = '/etc/ssl/certs/server.crt'
-ssl_key_file = '/etc/ssl/private/server.key'
+```bash
+# O diretorio deve pertencer ao usuario da aplicacao e nao ser legivel por outros.
+# app.db contem a licenca; main.db contem as chaves de criptografia do WhatsApp.
+chown -R evolution:evolution /app/dbdata
+chmod 700 /app/dbdata
+```
 
-# Auditoria
-log_connections = on
-log_disconnections = on
-log_duration = on
-log_statement = 'mod'  # INSERT, UPDATE, DELETE
+Recomendacoes:
+- Mantenha `dbdata` em um volume com criptografia em repouso (LUKS, EBS
+  encryption, etc.). Nao ha senha de banco protegendo o conteudo.
+- Nao exponha o diretorio via bind mount para outros containers.
+- Nao coloque o banco em NFS/SMB: o lock do SQLite nao e confiavel ali.
+- As queries lentas (>200ms) ja aparecem no log do GORM; nao ha log de
+  conexoes porque nao existe conexao de rede.
 
 # Senha forte obrigatória
 password_encryption = scram-sha-256
@@ -491,16 +481,24 @@ hostnossl all all 0.0.0.0/0 reject
 # backup-encrypted.sh
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="postgres_${TIMESTAMP}.sql.gz.gpg"
+BACKUP_FILE="evolution_db_${TIMESTAMP}.tar.gz.gpg"
 
-# Dump e criptografar
-docker exec postgres pg_dumpall -U postgres | \
-  gzip | \
+# .backup gera uma copia consistente com a aplicacao rodando.
+# Copiar os arquivos direto com cp/tar pode capturar um estado parcial
+# porque o WAL ainda nao foi integrado ao banco principal.
+docker exec evolution-go sh -c '
+  sqlite3 /app/dbdata/app.db  ".backup /tmp/app.db" &&
+  sqlite3 /app/dbdata/main.db ".backup /tmp/main.db"'
+docker cp evolution-go:/tmp/app.db  /tmp/app.db
+docker cp evolution-go:/tmp/main.db /tmp/main.db
+
+tar czf - -C /tmp app.db main.db | \
   gpg --symmetric --cipher-algo AES256 --output "/backups/${BACKUP_FILE}"
+rm -f /tmp/app.db /tmp/main.db
 
 # Upload S3 com SSE
 aws s3 cp "/backups/${BACKUP_FILE}" \
-  "s3://bucket-backup/postgres/${BACKUP_FILE}" \
+  "s3://bucket-backup/evolution/${BACKUP_FILE}" \
   --server-side-encryption AES256
 ```
 
@@ -523,10 +521,15 @@ BACKUP_DIR="/backups"
 S3_BUCKET="s3://backup-bucket"
 GPG_KEY="backup@seudominio.com"
 
-# PostgreSQL
-docker exec postgres pg_dumpall -U postgres | \
-  gzip | \
-  gpg --encrypt --recipient $GPG_KEY --output "${BACKUP_DIR}/postgres_${TIMESTAMP}.sql.gz.gpg"
+# Banco SQLite (copia consistente via .backup)
+docker exec evolution-go sh -c '
+  sqlite3 /app/dbdata/app.db  ".backup /tmp/app.db" &&
+  sqlite3 /app/dbdata/main.db ".backup /tmp/main.db"'
+docker cp evolution-go:/tmp/app.db  /tmp/app.db
+docker cp evolution-go:/tmp/main.db /tmp/main.db
+tar czf - -C /tmp app.db main.db | \
+  gpg --encrypt --recipient $GPG_KEY --output "${BACKUP_DIR}/evolution_db_${TIMESTAMP}.tar.gz.gpg"
+rm -f /tmp/app.db /tmp/main.db
 
 # Volumes
 docker run --rm \
@@ -536,8 +539,8 @@ docker run --rm \
   gpg --encrypt --recipient $GPG_KEY --output "${BACKUP_DIR}/evolution_data_${TIMESTAMP}.tar.gz.gpg"
 
 # Upload S3 com KMS
-aws s3 cp "${BACKUP_DIR}/postgres_${TIMESTAMP}.sql.gz.gpg" \
-  "${S3_BUCKET}/postgres/" \
+aws s3 cp "${BACKUP_DIR}/evolution_db_${TIMESTAMP}.tar.gz.gpg" \
+  "${S3_BUCKET}/evolution/" \
   --server-side-encryption aws:kms \
   --ssekms-key-id alias/backup-key
 
