@@ -89,6 +89,21 @@ func TestDSNIncludesPragmas(t *testing.T) {
 	}
 }
 
+// The default must stay relative to the working directory. An
+// executable-relative default breaks `go run` (what `make dev` uses), because
+// Go builds into a temp directory it deletes on exit — the license and every
+// paired instance would silently vanish between restarts.
+func TestDefaultDatabasePathIsWorkingDirRelative(t *testing.T) {
+	got := defaultDatabasePath()
+
+	if filepath.IsAbs(got) {
+		t.Errorf("defaultDatabasePath() = %q, want a working-directory relative path", got)
+	}
+	if got != "dbdata" {
+		t.Errorf("defaultDatabasePath() = %q, want %q", got, "dbdata")
+	}
+}
+
 // The application and whatsmeow stores must stay in separate files: whatsmeow
 // owns and migrates its own schema.
 func TestStoreAndDatabaseAreSeparateFiles(t *testing.T) {

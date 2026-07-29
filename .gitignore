@@ -1,6 +1,15 @@
 .env
 logs/*
 build/
+
+# SQLite databases. Created in the working directory on first run, so `make dev`
+# from the project root leaves them here. app.db holds the license and main.db
+# holds the WhatsApp crypto keys — never commit these.
+dbdata/
+*.db
+*.db-wal
+*.db-shm
+
 *.prof
 coverage.*
 .air.toml

@@ -133,14 +133,16 @@ func (c *Config) CreateDB() (*gorm.DB, error) {
 	return db, nil
 }
 
-// defaultDatabasePath resolves to a dbdata directory next to the executable,
-// which is where the whatsmeow store has always been written.
+// defaultDatabasePath resolves to a dbdata directory in the working directory.
+//
+// Deliberately relative to the working directory rather than the executable:
+// `go run` (which is what `make dev` uses) builds into a temp directory that
+// Go deletes on exit, so an executable-relative default would silently discard
+// the license and every paired instance between restarts. Working-directory
+// relative behaves the same for `make dev`, for a built binary run from the
+// project root, and in the container, whose WORKDIR is /app.
 func defaultDatabasePath() string {
-	ex, err := os.Executable()
-	if err != nil {
-		return "dbdata"
-	}
-	return filepath.Join(filepath.Dir(ex), "dbdata")
+	return "dbdata"
 }
 
 func Load() *Config {

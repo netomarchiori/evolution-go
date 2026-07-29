@@ -10,6 +10,13 @@ docs/wiki/
 # Logs
 logs/
 
+# Local SQLite databases — never ship a developer's license or WhatsApp keys
+# into the build context
+dbdata/
+*.db
+*.db-wal
+*.db-shm
+
 # IDE
 .vscode/
 .idea/

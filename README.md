@@ -74,6 +74,14 @@ cp .env.example .env
 make dev
 ```
 
+No database server is required. On first run the app creates a `dbdata/`
+directory in the working directory containing `app.db` (instances, messages,
+labels, license) and `main.db` (WhatsApp device keys). Set `DATABASE_PATH` to
+put them elsewhere.
+
+> `dbdata/` is gitignored. Deleting it resets the server: you will need to
+> re-activate the license and pair every instance again.
+
 > Run `make help` to see all available commands. See [COMMANDS.md](./COMMANDS.md) for detailed workflows.
 
 ---
